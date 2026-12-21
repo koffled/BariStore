@@ -54,7 +54,7 @@ It answers in one line, in BariStore's language: "3 apps refreshed, valid for 6 
 for an app it could not renew, or why not at all ("Couldn't refresh the apps. Not on Wi-Fi. Join Wi-Fi and try
 again."). Apps signed with a certificate need no refresh and are counted apart.
 
-- Refresh needs Wi-Fi with the loopback VPN connected, as installing does. Off Wi-Fi it says so at once.
+- Refresh needs Wi-Fi with the loopback VPN connected, as installing does. Off Wi-Fi it says so at once, unless `--mobile` (below).
 - It takes seconds: only the profiles are renewed. An app signed with another certificate is signed and installed
   again, keeping its data, which takes longer.
 - When Apple asks something only you can answer (a certificate to revoke, an App ID to reuse), the refresh stops
@@ -72,12 +72,35 @@ Without either option the command still returns its usual summary.
 ### Mobile data
 
 `baristore refresh --mobile` refreshes off Wi-Fi on mobile data, as the page does: it skips the No Wi-Fi question,
-does Apple's steps and downloads on mobile data, and prints "Turn on Airplane Mode." in the terminal for the
-device's step. Turn on Airplane Mode when it says so (a Shortcut or automation can do it); BariStore checks the
-network every second and goes on, waits for the loopback VPN and installs. It prints "Turn off Airplane Mode." first
-if it starts in Airplane Mode, and the one-line answer ends "You can turn off Airplane Mode now." while Airplane
-Mode is still on. BariStore never changes network settings itself. Keep the loopback VPN connected. This is
-untested on device.
+does Apple's steps and downloads on mobile data, and prints its prompts in the terminal. Turn on Airplane Mode
+when it says so; BariStore checks the network every second and goes on, waits for the loopback VPN and installs.
+It prints "Turn off Airplane Mode." first if it starts in Airplane Mode, and the one-line answer ends "You can turn
+off Airplane Mode now." while Airplane Mode is still on. BariStore never changes network settings itself. Keep the
+loopback VPN connected.
+
+Device-proven in the terminal (iPhone, iOS 27.2.1, 2026-12-21):
+
+```
+$ baristore refresh --mobile
+Connect the loopback VPN.
+Turn on Airplane Mode.
+3 apps refreshed, valid for 7 days. You can turn off Airplane Mode now.
+```
+
+- **As a Shortcut:** start with Airplane Mode off. If the run starts in Airplane Mode, Apple cannot be reached and
+the command waits at "Turn off Airplane Mode."; the Shortcut waits for the command, so a later "Turn Airplane Mode
+off" step never runs. The Shortcut cannot run steps while the command runs: turn Airplane Mode on by hand when
+Execute Long Command shows "Turn on Airplane Mode." (Control Center works behind the Shortcut).
+- **Locked phone (not assured):** Execute Long Command can run in the background while locked, but Airplane Mode can
+only be changed from Shortcuts. `shortcuts://run-shortcut` from inside a Shortcut-run command does nothing: a-Shell's
+`openurl` has no window in a Shortcut's command session and still answers success. Opening an app while locked
+needs the phone unlocked.
+- **Idea to test (untested):** the main Shortcut starts a helper Shortcut with Open URLs
+`shortcuts://run-shortcut?name=…` before Execute Long Command; the helper polls a local status from BariStore
+(127.0.0.1 HTTP or a file) and sets Airplane Mode on or off when asked. Risks: a Shortcut started from an
+automation that calls the URL scheme opens the Shortcuts app and fails locked (reported on iOS 16); iOS 27
+automations stop after 240 seconds; Shortcuts slows with the screen off unless charging; Shortcuts reaching
+127.0.0.1 is not confirmed.
 
 ## Refresh by itself
 
@@ -86,7 +109,8 @@ Make the Refresh all Shortcut first. Then **Shortcuts › Automation › New Aut
 1. **When**: Time of Day, Daily (or When Charger Is Connected). Choose **Run Immediately**.
 2. **Run Shortcut**: Refresh all.
 
-Once a day keeps 7-day apps going. Off Wi-Fi it does not refresh: Refresh all's notification says so.
+Once a day keeps 7-day apps going. Off Wi-Fi it does not refresh: Refresh all's notification says so. On mobile data
+the Shortcut uses `baristore refresh --mobile` (above) and needs Airplane Mode turned on at its prompt.
 
 ## Open an app with JIT
 

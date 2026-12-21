@@ -61,7 +61,7 @@ their Options › Switch to a-Shell made instead of setting up: [switching.md](s
 | Command | |
 |---|---|
 | `baristore` | the store (or, when one runs, its page) |
-| `baristore refresh` | Refresh all, without the page (or in the running store); one line of answer |
+| `baristore refresh [--mobile]` | Refresh all, without the page (or in the running store); one line of answer (`--mobile`: off Wi-Fi on mobile data) |
 | `baristore openjit APP [script]` | an app with JIT |
 | `baristore openjit lc APP [script]` | an app inside LiveContainer with JIT |
 | `baristore update` | the newest build |
@@ -169,7 +169,9 @@ mobile data (several apps are all signed first), asks you to **turn on Airplane 
 says Airplane Mode can go off. A step that needs the internet again in Airplane Mode (a follow-up such as giving
 LiveContainer its certificate, when Apple must be asked) asks you to **turn off Airplane Mode** first. JIT in
 Airplane Mode asks nothing: the device is reached as it is. Pairing, the Shortcuts and BariStore's own checks ask
-for Wi-Fi (pairing cannot work without it: § Pairing).
+for Wi-Fi (pairing cannot work without it: § Pairing). The exception is `baristore refresh --mobile`
+([shortcut.md](shortcut.md#mobile-data)): a command goes on as **Continue on mobile data** does, prints its
+Airplane Mode and loopback VPN prompts in the terminal, and keeps the one-line answer.
 
 ## Pairing
 
