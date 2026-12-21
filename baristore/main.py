@@ -40,6 +40,10 @@ USAGE = """baristore           open the store
 baristore open …    a BariStore link's
                     command (links.html)
 baristore refresh   refresh apps
+baristore refresh --mobile
+                    refresh on mobile data
+                    (Airplane Mode for
+                    the device)
 baristore openjit APP [script]
                     open an app with JIT
 baristore openjit lc APP [script]
@@ -242,6 +246,26 @@ class Progress:
 progress = Progress(False)
 
 
+class Prompts:
+    """`--mobile`: the waits the user acts on printed in the terminal as they
+    come (the page shows them with Check): Airplane Mode on or off, the
+    loopback VPN, and a note when the device was not reached yet."""
+
+    def __init__(self):
+        self.shown = None
+
+    def __call__(self, task=None):
+        task = task or {}
+        wait = task.get("wait") or ""
+        if not wait or task.get("done"):
+            self.shown = None
+            return
+        text = one_line(" ".join(x for x in (texts.tr(task.get("step") or ""), texts.tr(task.get("note") or "")) if x))
+        if text and text != self.shown:
+            say(text)
+        self.shown = text
+
+
 def main(argv, restarted=False, kept=None):
     global progress
     os.makedirs(state.home(), exist_ok=True)
@@ -430,7 +454,7 @@ def ended(task, failing, asked=None):
     return not error and not asked
 
 
-def follow_here(store, failing):
+def follow_here(store, failing, prompts=None):
     """A task of a store without the page (no store ran): its answer. A
     question it asks (a certificate to revoke, an App ID to reuse) needs the
     page: it is answered with Cancel and said."""
@@ -439,6 +463,8 @@ def follow_here(store, failing):
         time.sleep(0.3)
         snapshot = store.snapshot()
         progress(snapshot.get("task"))
+        if prompts:
+            prompts(snapshot.get("task"))
         q = snapshot.get("question")
         if q:
             asked = q.get("title") or "A question"
@@ -448,11 +474,11 @@ def follow_here(store, failing):
             return 0 if ended(task, failing, asked) else 1
 
 
-def follow_there(r, request, failing):
+def follow_there(r, request, failing, prompts=None):
     """A task of the running store (in front, or in this process): started
     there, its answer here; its page shows a question it asks. A store that
     stops answering (a-Shell left meanwhile) is waited for 20 s, not 85."""
-    # A command's task (a Shortcut's) asks for Wi-Fi, never for mobile data (S27).
+    # A command's task (a Shortcut's) asks for Wi-Fi, never for mobile data, unless it asks for `--mobile` (S27).
     if (r.ask("api/action", dict(request, command=True), timeout=8) or {}).get("ok") is not True:
         say(texts.sentences(failing, "BariStore did not answer."))
         return 1
@@ -468,6 +494,8 @@ def follow_there(r, request, failing):
             continue
         lost = 0
         progress(snapshot.get("task"))
+        if prompts:
+            prompts(snapshot.get("task"))
         if snapshot.get("question") and not asked:
             asked = True
             show_again(r)
@@ -477,14 +505,17 @@ def follow_there(r, request, failing):
 
 
 def refresh_command(args, there, busy):
-    """Optional machine-readable progress and a bounded wait before a Shortcut refresh."""
+    """Optional machine-readable progress, a bounded wait for Wi-Fi before a
+    Shortcut refresh, and `--mobile`: off Wi-Fi go on mobile data (S27), its
+    waits printed in the terminal."""
     global progress
+    mobile = "--mobile" in args
     verbose = "--progress" in args
     seconds = next((a.partition("=")[2] for a in args if a.startswith("--wait-wifi=")), "0")
     if not verbose and seconds == "0":
-        return refresh(there, busy)
+        return refresh(there, busy, mobile)
     if not seconds.isascii() or not seconds.isdigit() or len(seconds) > 3 or int(seconds) > 300:
-        say("Usage: baristore refresh [--progress] [--wait-wifi=0..300]")
+        say("Usage: baristore refresh [--progress] [--wait-wifi=0..300] [--mobile]")
         return 2
     from .pairing import netinfo
     original = progress
@@ -520,28 +551,35 @@ def refresh_command(args, there, busy):
                     time.sleep(min(1, left))
                 emit("RETRYING")
                 there, busy = task_store(Running.load())
-        result = refresh(there, busy)
+        result = refresh(there, busy, mobile)
         emit("FAILED" if result else "COMPLETED")
         return result
     finally:
         progress = original
 
 
-def refresh(there, busy):
+def refresh(there, busy, mobile=False):
     """`baristore refresh`: Refresh all, by the running store (`there`), else
     here without the page (the Refresh all Shortcut, docs/shortcut.md; in the
-    background too, where a-Shell gives the output to Shortcuts)."""
+    background too, where a-Shell gives the output to Shortcuts). `mobile`
+    (`--mobile`): off Wi-Fi the task goes on mobile data as the page's
+    "Continue on mobile data" does (S27)."""
     from . import app
     failing = app.ended("Refreshing all apps", False)
     if busy_there(busy, failing):
         return 1
+    prompts = Prompts() if mobile else None
     if there:
-        return follow_there(there, {"action": "refresh_all"}, failing)
+        request = {"action": "refresh_all"}
+        if mobile:
+            request["mobile"] = True
+        return follow_there(there, request, failing, prompts)
     log("baristore %s refreshing all apps, without the page" % VERSION)
     held.start()
     store = app.App()
-    store.spawn("Refreshing all apps", None, lambda a: a.refresh_all())
-    return follow_here(store, failing)
+    request = {"action": "refresh_all", "command": True, "mobile": True} if mobile else None
+    store.spawn("Refreshing all apps", request, lambda a: a.refresh_all())
+    return follow_here(store, failing, prompts)
 
 
 def read_lines(lines):

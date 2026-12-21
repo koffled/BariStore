@@ -1562,6 +1562,43 @@ class MobileData(NetCase):
             run.assert_not_called()
             say.assert_called_with("STATUS: FAILED")
 
+    def test_the_mobile_flag_of_a_command(self):
+        from unittest.mock import patch
+        from baristore import main, texts
+        a = self.app
+        # The online wait (Airplane Mode off) applies to a command with --mobile, not to one without it.
+        a.device = lambda wait=True, airplane=False, force=False: "session"
+        a.task_request, a.on_mobile_data = {"action": "refresh_all", "command": True, "mobile": True}, None
+        self.assertTrue(a.mobile_data())
+        self.net["cellular"] = False
+        out = []
+        t = threading.Thread(target=lambda: out.append(a.online()), name="task")
+        t.start()
+        while (a.i["task"] or {}).get("wait") != "airplane_off":
+            time.sleep(0.005)
+        self.assertEqual(a.i["task"]["step"], "Turn off Airplane Mode.")
+        self.net["cellular"] = True
+        t.join(10)
+        self.assertEqual(out, [True])
+        # Its waits print a prompt once in the terminal (the page's step and note), in one line.
+        shown, lines = main.Prompts(), []
+        with patch.object(main, "say", side_effect=lines.append):
+            shown({"wait": "airplane_on", "step": "Turn on Airplane Mode.", "note": ""})
+            shown({"wait": "airplane_on", "step": "Turn on Airplane Mode.", "note": ""})
+            shown({"wait": "airplane_on", "step": "Turn on Airplane Mode.", "note": "Not reachable yet."})
+            shown({"wait": "", "step": "Installing"})
+            shown({"wait": "vpn", "step": "Connect the loopback VPN.", "note": ""})
+        self.assertEqual(lines, [texts.tr("Turn on Airplane Mode."),
+                                 texts.tr("Turn on Airplane Mode.") + " " + texts.tr("Not reachable yet."),
+                                 texts.tr("Connect the loopback VPN.")])
+        # The flag reaches refresh, both when the command is typed and when it is a Shortcut's.
+        with patch.object(main, "refresh", return_value=0) as run:
+            self.assertEqual(main.refresh_command(["--mobile"], None, False), 0)
+            run.assert_called_once_with(None, False, True)
+            run.reset_mock()
+            self.assertEqual(main.refresh_command([], None, False), 0)
+            run.assert_called_once_with(None, False, False)
+
     def test_unknown_download_size_and_small_files(self):
         show = self.app.downloading()
         show(130000, 0)
@@ -1583,6 +1620,15 @@ class MobileData(NetCase):
             a.on_mobile_data, a.task_request = None, request
             self.assertFalse(a.mobile_data())
         self.assertEqual(len(self.asked), 1)
+        # A command that asked for --mobile goes on without a question, as the page's answer does.
+        a.on_mobile_data, a.task_request, self.asked = None, {"action": "refresh_all", "command": True,
+                                                              "mobile": True}, []
+        self.assertTrue(a.mobile_data())
+        self.assertTrue(a.mobile_data())
+        self.assertEqual(self.asked, [])
+        a.on_mobile_data, self.net["wifi"] = None, True
+        self.assertFalse(a.mobile_data())
+        a.on_mobile_data, self.net["wifi"], a.task_request, self.asked = None, False, {"action": "install"}, []
         # Try again with Wi-Fi joined goes on on Wi-Fi; still none asks again.
         a.on_mobile_data, a.task_request, self.asked = None, {"action": "install"}, []
         self.replies = [("Try again", lambda: self.net.update(wifi=True))]

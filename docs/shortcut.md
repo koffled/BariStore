@@ -69,6 +69,16 @@ The wait accepts 0 to 300 seconds. It never changes network settings. The comman
 Shortcuts may deliver command output only after execution. The wait runs inside BariStore.
 Without either option the command still returns its usual summary.
 
+### Mobile data
+
+`baristore refresh --mobile` refreshes off Wi-Fi on mobile data, as the page does: it skips the No Wi-Fi question,
+does Apple's steps and downloads on mobile data, and prints "Turn on Airplane Mode." in the terminal for the
+device's step. Turn on Airplane Mode when it says so (a Shortcut or automation can do it); BariStore checks the
+network every second and goes on, waits for the loopback VPN and installs. It prints "Turn off Airplane Mode." first
+if it starts in Airplane Mode, and the one-line answer ends "You can turn off Airplane Mode now." while Airplane
+Mode is still on. BariStore never changes network settings itself. Keep the loopback VPN connected. This is
+untested on device.
+
 ## Refresh by itself
 
 Make the Refresh all Shortcut first. Then **Shortcuts › Automation › New Automation**:

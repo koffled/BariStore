@@ -459,7 +459,7 @@ class App:
                 prune_files()
                 hold = held.last()
                 hold = hold if hold and hold.at > started else None
-                if self.on_mobile_data:
+                if self.on_mobile_data and self.page_task(retry):
                     self.mobile_until = time.monotonic() + MOBILE_KEPT
                 if self.on_mobile_data and netinfo.wifi_joined() is False and netinfo.cellular_up() is False:
                     if error is None:
@@ -591,6 +591,14 @@ class App:
         return bool(isinstance(asked, dict) and asked.get("action") and not asked.get("command")
                     and not session_mod.override_endpoint())
 
+    @staticmethod
+    def mobile_command(asked):
+        """Whether `asked` is a command that asked for mobile data (`baristore
+        refresh --mobile`): it skips the No Wi-Fi question and goes on as the
+        page's answer "Continue on mobile data" does (S27)."""
+        return bool(isinstance(asked, dict) and asked.get("action") and asked.get("command") and
+                    asked.get("mobile") is True and not session_mod.override_endpoint())
+
     def mobile_data(self, jit=False):
         """Off Wi-Fi a task the page started asks once whether to go on on
         mobile data (S27): Apple and downloads there, the device (which takes
@@ -601,6 +609,13 @@ class App:
         checks ask for Wi-Fi; pairing too (it does not come here)."""
         if self.on_mobile_data is not None:
             return self.on_mobile_data
+        if self.mobile_command(self.task_request):
+            # `refresh --mobile` (a command): no question, as if the page's "Continue on mobile data" was answered.
+            if netinfo.wifi_joined() is False:
+                log("network: --mobile off Wi-Fi: the task goes on on mobile data, the device in Airplane Mode")
+                self.on_mobile_data = True
+                return True
+            return False
         if not self.page_task(self.task_request):
             return False
         options = ["Continue on mobile data", "Try again", "Cancel"]
@@ -653,7 +668,7 @@ class App:
         off, asked for and waited for, the device's session dropped (it does
         not last it). Whether it was."""
         if not (self.on_mobile_data or need) or threading.current_thread().name != "task" or \
-                not self.page_task(self.task_request):
+                not (self.page_task(self.task_request) or self.mobile_command(self.task_request)):
             return False
         if netinfo.wifi_joined() is not False or netinfo.cellular_up() is not False:
             return False
